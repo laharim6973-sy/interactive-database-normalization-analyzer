@@ -73,6 +73,54 @@ def find_candidate_keys(attributes, functional_dependencies):
     return candidate_keys
 
 
+
+# --------------------------------------------------
+# FUNCTION 3: Find Partial Dependencies
+# --------------------------------------------------
+
+def find_partial_dependencies(
+    candidate_keys,
+    functional_dependencies
+):
+
+    partial_dependencies = []
+
+    # Find all prime attributes
+    prime_attributes = set()
+
+    for key in candidate_keys:
+        prime_attributes.update(key)
+
+    # Check every functional dependency
+    for determinant, dependent in functional_dependencies:
+
+        # Convert determinant into a set
+        determinant_attributes = {
+            attr.strip()
+            for attr in determinant.split(",")
+        }
+
+        # Check against every candidate key
+        for key in candidate_keys:
+
+            candidate_key_set = set(key)
+
+            # Check whether determinant is a proper subset
+            if (
+                determinant_attributes < candidate_key_set
+                and dependent not in prime_attributes
+            ):
+
+                partial_dependencies.append(
+                    (determinant, dependent)
+                )
+
+                break
+
+    return partial_dependencies
+
+
+
 # --------------------------------------------------
 # STREAMLIT APPLICATION
 # --------------------------------------------------
@@ -316,3 +364,74 @@ else:
     st.warning(
         "1NF cannot be confirmed. Please inspect your table data."
     )
+
+
+
+
+# --------------------------------------------------
+# 6. SECOND NORMAL FORM (2NF) ANALYSIS
+# --------------------------------------------------
+
+st.header("6. Second Normal Form (2NF) Analysis")
+
+if attributes and functional_dependencies:
+
+    # Calculate candidate keys
+    candidate_keys = find_candidate_keys(
+        attributes,
+        functional_dependencies
+    )
+
+    if not candidate_keys:
+
+        st.warning(
+            "Cannot perform 2NF analysis because no candidate key was found."
+        )
+
+    elif atomic_values != "Yes":
+
+        st.warning(
+            "Please confirm that the relation satisfies 1NF "
+            "before checking 2NF."
+        )
+
+    else:
+
+        # Find partial dependencies
+        partial_dependencies = find_partial_dependencies(
+            candidate_keys,
+            functional_dependencies
+        )
+
+        if partial_dependencies:
+
+            st.error(
+                "2NF Check Failed: Partial dependencies were found."
+            )
+
+            st.subheader("Partial Dependencies")
+
+            for determinant, dependent in partial_dependencies:
+
+                st.write(
+                    f"{determinant} → {dependent}"
+                )
+
+            st.info(
+                "These non-prime attributes depend on only "
+                "part of a candidate key."
+            )
+
+        else:
+
+            st.success(
+                "2NF Check Passed: No partial dependencies found."
+            )
+
+else:
+
+    st.info(
+        "Enter attributes and functional dependencies "
+        "to perform 2NF analysis."
+    )
+
