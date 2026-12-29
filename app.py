@@ -323,6 +323,118 @@ def find_local_candidate_keys(
     )
 
 
+
+
+# --------------------------------------------------
+# FUNCTION 9: Generate PostgreSQL CREATE TABLE SQL
+# --------------------------------------------------
+
+def generate_postgresql_sql(
+    decomposed_relations,
+    functional_dependencies
+):
+
+    sql_statements = []
+
+    table_names = []
+
+    # Generate names for the decomposed tables
+    for index in range(len(decomposed_relations)):
+
+        table_names.append(f"Table_{index + 1}")
+
+    # Generate SQL for each table
+    for index, relation in enumerate(decomposed_relations):
+
+        table_name = table_names[index]
+
+        # Find candidate keys of the current table
+        local_keys = find_local_candidate_keys(
+            relation,
+            functional_dependencies
+        )
+
+        columns = []
+
+        # Add each attribute as a column
+        for attribute in sorted(relation):
+
+            column_definition = (
+                f"    {attribute} VARCHAR(255)"
+            )
+
+            columns.append(column_definition)
+
+        # Use the first local candidate key as the primary key
+        if local_keys:
+
+            primary_key = list(local_keys[0])
+
+            columns.append(
+                "    PRIMARY KEY (" + ", ".join(primary_key) + ")"
+            )
+
+        # Combine all column definitions
+        sql = (
+            f"CREATE TABLE {table_name} (\n"
+            + ",\n".join(columns)
+            + "\n);"
+        )
+
+        sql_statements.append(sql)
+
+    return sql_statements
+
+
+
+# --------------------------------------------------
+# 10. POSTGRESQL SQL GENERATION
+# --------------------------------------------------
+
+st.header("10. PostgreSQL SQL Generation")
+
+if attributes and functional_dependencies:
+
+    candidate_keys = find_candidate_keys(
+        attributes,
+        functional_dependencies
+    )
+
+    if candidate_keys:
+
+        decomposed_relations = generate_3nf_decomposition(
+            attributes,
+            candidate_keys,
+            functional_dependencies
+        )
+
+        sql_statements = generate_postgresql_sql(
+            decomposed_relations,
+            functional_dependencies
+        )
+
+        st.subheader("Generated PostgreSQL SQL")
+
+        for index, sql in enumerate(sql_statements, start=1):
+
+            st.write(f"### Table {index}")
+
+            st.code(sql, language="sql")
+
+    else:
+
+        st.warning(
+            "Candidate keys are required to generate SQL."
+        )
+
+else:
+
+    st.info(
+        "Enter your schema and functional dependencies first."
+    )
+
+
+
 # --------------------------------------------------
 # STREAMLIT APPLICATION
 # --------------------------------------------------
