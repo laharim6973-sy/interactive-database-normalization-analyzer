@@ -1,16 +1,18 @@
 
 import streamlit as st
-
 from itertools import combinations
 
 
-# Function to calculate attribute closure
+# --------------------------------------------------
+# FUNCTION 1: Calculate Attribute Closure
+# --------------------------------------------------
+
 def calculate_closure(attribute_set, functional_dependencies):
 
     # Start with the given attributes
     closure = set(attribute_set)
 
-    # Keep checking dependencies until no new attribute is added
+    # Continue checking until no new attribute is added
     changed = True
 
     while changed:
@@ -24,7 +26,7 @@ def calculate_closure(attribute_set, functional_dependencies):
                 for attr in determinant.split(",")
             }
 
-            # Check whether all determinant attributes are in closure
+            # Check whether all determinant attributes are available
             if determinant_attributes.issubset(closure):
 
                 if dependent not in closure:
@@ -34,117 +36,10 @@ def calculate_closure(attribute_set, functional_dependencies):
     return closure
 
 
-# Page title
-st.title("Interactive Database Normalization Analyzer")
+# --------------------------------------------------
+# FUNCTION 2: Find All Candidate Keys
+# --------------------------------------------------
 
-st.write("Analyze your database schema step by step.")
-
-
-# 1. Database Schema Input
-st.header("1. Database Schema Input")
-
-# Get relation name from the user
-relation_name = st.text_input("Enter Relation Name")
-
-# Get attributes from the user
-attributes_input = st.text_input(
-    "Enter Attributes (separate them using commas)",
-    placeholder="Student_ID, Student_Name, Course_ID, Course_Name"
-)
-
-# Convert comma-separated attributes into a Python list
-attributes = [
-    attribute.strip()
-    for attribute in attributes_input.split(",")
-    if attribute.strip()
-]
-
-# Display the entered details
-if relation_name and attributes:
-    st.subheader("Schema Preview")
-
-    st.write("Relation Name:", relation_name)
-    st.write("Attributes:", attributes)
-    st.write("Number of Attributes:", len(attributes))
-
-
-# 2. Primary Key Selection
-st.header("2. Primary Key Selection")
-
-# Allow users to select one or more attributes
-primary_key = st.multiselect(
-    "Select Primary Key Attribute(s)",
-    options=attributes
-)
-
-# Display the selected primary key
-if primary_key:
-    st.success(
-        "Selected Primary Key: " + ", ".join(primary_key)
-    )
-else:
-    st.info("Please select your primary key.")
-
-
-# 3. Functional Dependency Input
-st.header("3. Functional Dependency Input")
-
-st.write("Enter one functional dependency per line.")
-st.write("Use the format: Determinant -> Dependent")
-
-# Get functional dependencies from the user
-fd_input = st.text_area(
-    "Enter Functional Dependencies",
-    placeholder=(
-        "Student_ID -> Student_Name\n"
-        "Course_ID -> Course_Name, Instructor_ID\n"
-        "Instructor_ID -> Instructor_Name"
-    )
-)
-
-# Store the functional dependencies
-functional_dependencies = []
-
-# Process the entered dependencies
-if fd_input.strip():
-
-    for fd in fd_input.splitlines():
-
-        if "->" in fd:
-
-            determinant, dependent = fd.split("->", 1)
-
-            determinant = determinant.strip()
-
-            # Separate multiple dependent attributes
-            dependent_attributes = [
-                attribute.strip()
-                for attribute in dependent.split(",")
-                if attribute.strip()
-            ]
-
-            if determinant and dependent_attributes:
-
-                for dependent_attribute in dependent_attributes:
-
-                    functional_dependencies.append(
-                        (determinant, dependent_attribute)
-                    )
-
-    # Display the entered dependencies
-    if functional_dependencies:
-
-        st.subheader("Functional Dependency Preview")
-
-        for determinant, dependent in functional_dependencies:
-            st.write(f"{determinant} → {dependent}")
-
-    else:
-        st.warning("Please enter valid functional dependencies.")
-
-
-
-# Function to find all candidate keys
 def find_candidate_keys(attributes, functional_dependencies):
 
     candidate_keys = []
@@ -160,13 +55,14 @@ def find_candidate_keys(attributes, functional_dependencies):
                 functional_dependencies
             )
 
-            # Check whether closure contains all attributes
+            # Check whether closure contains all relation attributes
             if set(attributes).issubset(closure):
 
-                # Check minimality
+                # Check whether the combination is minimal
                 is_minimal = True
 
                 for key in candidate_keys:
+
                     if set(key).issubset(set(combination)):
                         is_minimal = False
                         break
@@ -176,3 +72,208 @@ def find_candidate_keys(attributes, functional_dependencies):
 
     return candidate_keys
 
+
+# --------------------------------------------------
+# STREAMLIT APPLICATION
+# --------------------------------------------------
+
+# Page title
+st.title("Interactive Database Normalization Analyzer")
+
+st.write("Analyze your database schema step by step.")
+
+
+# --------------------------------------------------
+# 1. DATABASE SCHEMA INPUT
+# --------------------------------------------------
+
+st.header("1. Database Schema Input")
+
+# Get relation name
+relation_name = st.text_input("Enter Relation Name")
+
+# Get attributes
+attributes_input = st.text_input(
+    "Enter Attributes (separate them using commas)",
+    placeholder="Student_ID, Student_Name, Course_ID, Course_Name"
+)
+
+# Convert comma-separated input into a list
+attributes = [
+    attribute.strip()
+    for attribute in attributes_input.split(",")
+    if attribute.strip()
+]
+
+# Remove duplicate attribute names while preserving order
+attributes = list(dict.fromkeys(attributes))
+
+# Display schema details
+if relation_name and attributes:
+
+    st.subheader("Schema Preview")
+
+    st.write("Relation Name:", relation_name)
+    st.write("Attributes:", attributes)
+    st.write("Number of Attributes:", len(attributes))
+
+
+# --------------------------------------------------
+# 2. PRIMARY KEY SELECTION
+# --------------------------------------------------
+
+st.header("2. Primary Key Selection")
+
+# Allow users to select one or more attributes
+primary_key = st.multiselect(
+    "Select Primary Key Attribute(s)",
+    options=attributes
+)
+
+# Display selected primary key
+if primary_key:
+
+    st.success(
+        "Selected Primary Key: " + ", ".join(primary_key)
+    )
+
+else:
+
+    st.info("Please select your primary key.")
+
+
+# --------------------------------------------------
+# 3. FUNCTIONAL DEPENDENCY INPUT
+# --------------------------------------------------
+
+st.header("3. Functional Dependency Input")
+
+st.write("Enter one functional dependency per line.")
+st.write("Use the format: Determinant -> Dependent")
+
+# Get functional dependencies
+fd_input = st.text_area(
+    "Enter Functional Dependencies",
+    placeholder=(
+        "Student_ID -> Student_Name\n"
+        "Course_ID -> Course_Name, Instructor_ID\n"
+        "Instructor_ID -> Instructor_Name"
+    )
+)
+
+# Store functional dependencies
+functional_dependencies = []
+
+# Store invalid dependency lines
+invalid_dependencies = []
+
+# Process the entered dependencies
+if fd_input.strip():
+
+    for fd in fd_input.splitlines():
+
+        fd = fd.strip()
+
+        if "->" in fd:
+
+            determinant, dependent = fd.split("->", 1)
+
+            determinant = determinant.strip()
+
+            # Separate multiple dependent attributes
+            dependent_attributes = [
+                attribute.strip()
+                for attribute in dependent.split(",")
+                if attribute.strip()
+            ]
+
+            # Separate multiple determinant attributes
+            determinant_attributes = [
+                attribute.strip()
+                for attribute in determinant.split(",")
+                if attribute.strip()
+            ]
+
+            # Validate attributes against the schema
+            if (
+                determinant_attributes
+                and dependent_attributes
+                and all(attr in attributes for attr in determinant_attributes)
+                and all(attr in attributes for attr in dependent_attributes)
+            ):
+
+                for dependent_attribute in dependent_attributes:
+
+                    functional_dependencies.append(
+                        (determinant, dependent_attribute)
+                    )
+
+            else:
+
+                invalid_dependencies.append(fd)
+
+        else:
+
+            invalid_dependencies.append(fd)
+
+
+# Display functional dependency preview
+if functional_dependencies:
+
+    st.subheader("Functional Dependency Preview")
+
+    for determinant, dependent in functional_dependencies:
+
+        st.write(f"{determinant} → {dependent}")
+
+
+if invalid_dependencies:
+
+    st.warning(
+        "Some dependencies are invalid or contain attributes "
+        "not present in your schema: "
+        + "; ".join(invalid_dependencies)
+    )
+
+
+# --------------------------------------------------
+# 4. CANDIDATE KEY ANALYSIS
+# --------------------------------------------------
+
+st.header("4. Candidate Key Analysis")
+
+# Check whether the required inputs are available
+if attributes and functional_dependencies:
+
+    # Calculate candidate keys
+    candidate_keys = find_candidate_keys(
+        attributes,
+        functional_dependencies
+    )
+
+    # Display candidate keys
+    if candidate_keys:
+
+        st.subheader("Candidate Keys Found")
+
+        for index, key in enumerate(candidate_keys, start=1):
+
+            st.success(
+                f"Candidate Key {index}: {', '.join(key)}"
+            )
+
+        st.write(
+            "Total Number of Candidate Keys:",
+            len(candidate_keys)
+        )
+
+    else:
+
+        st.warning("No candidate keys found.")
+
+else:
+
+    st.info(
+        "Please enter valid attributes and functional dependencies "
+        "to calculate candidate keys."
+    )
