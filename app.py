@@ -4,7 +4,7 @@ from itertools import combinations
 
 
 # ==================================================
-# STREAMLIT PAGE CONFIGURATION
+# PAGE CONFIGURATION
 # ==================================================
 
 st.set_page_config(
@@ -15,33 +15,7 @@ st.set_page_config(
 
 
 # ==================================================
-# HELPER: STORE ONLY MINIMAL DEPENDENCIES
-# ==================================================
-
-def add_minimal_dependency(violations, determinant, dependent):
-
-    new_set = set(determinant)
-
-    for old_determinant, old_dependent in violations:
-
-        if old_dependent == dependent:
-            if set(old_determinant).issubset(new_set):
-                return
-
-    violations[:] = [
-        (old_determinant, old_dependent)
-        for old_determinant, old_dependent in violations
-        if not (
-            old_dependent == dependent
-            and new_set < set(old_determinant)
-        )
-    ]
-
-    violations.append((tuple(determinant), dependent))
-
-
-# ==================================================
-# FUNCTION 1: CALCULATE ATTRIBUTE CLOSURE
+# FUNCTION 1: ATTRIBUTE CLOSURE
 # ==================================================
 
 def calculate_closure(attribute_set, functional_dependencies):
@@ -58,10 +32,10 @@ def calculate_closure(attribute_set, functional_dependencies):
             determinant_attributes = {
                 attr.strip()
                 for attr in determinant.split(",")
+                if attr.strip()
             }
 
             if determinant_attributes.issubset(closure):
-
                 if dependent not in closure:
                     closure.add(dependent)
                     changed = True
@@ -88,15 +62,10 @@ def find_candidate_keys(attributes, functional_dependencies):
 
             if set(attributes).issubset(closure):
 
-                is_minimal = True
-
-                for key in candidate_keys:
-
-                    if set(key).issubset(set(combination)):
-                        is_minimal = False
-                        break
-
-                if is_minimal:
+                if not any(
+                    set(key).issubset(set(combination))
+                    for key in candidate_keys
+                ):
                     candidate_keys.append(combination)
 
     return candidate_keys
@@ -117,7 +86,118 @@ def find_prime_attributes(candidate_keys):
 
 
 # ==================================================
-# FUNCTION 4: FIND PARTIAL DEPENDENCIES
+# FUNCTION 4: MINIMAL COVER
+# ==================================================
+
+def find_minimal_cover(functional_dependencies):
+
+    # Step 1: Convert dependencies into sets
+
+    dependencies = []
+
+    for determinant, dependent in functional_dependencies:
+
+        determinant_set = frozenset(
+            attr.strip()
+            for attr in determinant.split(",")
+            if attr.strip()
+        )
+
+        dependencies.append(
+            (determinant_set, dependent)
+        )
+
+    # Step 2: Remove extraneous attributes from determinants
+
+    for index in range(len(dependencies)):
+
+        determinant, dependent = dependencies[index]
+
+        for attribute in list(determinant):
+
+            reduced_determinant = determinant - {attribute}
+
+            temporary_fds = [
+                (", ".join(sorted(left)), right)
+                for left, right in dependencies
+            ]
+
+            closure = calculate_closure(
+                reduced_determinant,
+                temporary_fds
+            )
+
+            if dependent in closure:
+
+                determinant = reduced_determinant
+
+                dependencies[index] = (
+                    determinant,
+                    dependent
+                )
+
+    # Step 3: Remove redundant dependencies
+
+    index = 0
+
+    while index < len(dependencies):
+
+        current = dependencies[index]
+
+        remaining = (
+            dependencies[:index] + dependencies[index + 1:]
+        )
+
+        temporary_fds = [
+            (", ".join(sorted(left)), right)
+            for left, right in remaining
+        ]
+
+        closure = calculate_closure(
+            current[0],
+            temporary_fds
+        )
+
+        if current[1] in closure:
+            dependencies.pop(index)
+        else:
+            index += 1
+
+    return [
+        (", ".join(sorted(determinant)), dependent)
+        for determinant, dependent in dependencies
+    ]
+
+
+# ==================================================
+# HELPER: STORE MINIMAL VIOLATIONS
+# ==================================================
+
+def add_minimal_dependency(violations, determinant, dependent):
+
+    new_set = set(determinant)
+
+    for old_determinant, old_dependent in violations:
+
+        if old_dependent == dependent:
+
+            if set(old_determinant).issubset(new_set):
+                return
+
+    violations[:] = [
+        (old_determinant, old_dependent)
+        for old_determinant, old_dependent in violations
+        if not (
+            old_dependent == dependent
+            and new_set < set(old_determinant)
+        )
+    ]
+
+    violations.append((tuple(determinant), dependent))
+
+
+# ==================================================
+# FUNCTION 5: FIND PARTIAL DEPENDENCIES
 # ==================================================
 
 def find_partial_dependencies(
@@ -126,23 +206,21 @@ def find_partial_dependencies(
     functional_dependencies
 ):
 
-    partial_dependencies = []
+    violations = []
     prime_attributes = find_prime_attributes(candidate_keys)
 
     for key in candidate_keys:
 
-        key_attributes = list(key)
+        for size in range(1, len(key)):
 
-        for size in range(1, len(key_attributes)):
-
-            for subset in combinations(key_attributes, size):
+            for subset in combinations(key, size):
 
                 closure = calculate_closure(
                     subset,
                     functional_dependencies
                 )
 
-                for dependent in closure:
+                for dependent in sorted(closure):
 
                     if (
                         dependent in attributes
@@ -151,19 +229,19 @@ def find_partial_dependencies(
                     ):
 
                         add_minimal_dependency(
-                            partial_dependencies,
+                            violations,
                             subset,
                             dependent
                         )
 
     return [
         (", ".join(determinant), dependent)
-        for determinant, dependent in partial_dependencies
+        for determinant, dependent in violations
     ]
 
 
 # ==================================================
-# FUNCTION 5: FIND 3NF VIOLATIONS
+# FUNCTION 6: FIND 3NF VIOLATIONS
 # ==================================================
 
 def find_3nf_violations(
@@ -189,7 +267,7 @@ def find_3nf_violations(
             if is_superkey:
                 continue
 
-            for dependent in closure:
+            for dependent in sorted(closure):
 
                 if (
                     dependent not in determinant
@@ -209,7 +287,7 @@ def find_3nf_violations(
 
 
 # ==================================================
-# FUNCTION 6: FIND BCNF VIOLATIONS
+# FUNCTION 7: FIND BCNF VIOLATIONS
 # ==================================================
 
 def find_bcnf_violations(
@@ -232,7 +310,7 @@ def find_bcnf_violations(
 
             if not is_superkey:
 
-                for dependent in closure:
+                for dependent in sorted(closure):
 
                     if dependent not in determinant:
 
@@ -249,7 +327,7 @@ def find_bcnf_violations(
 
 
 # ==================================================
-# FUNCTION 7: GENERATE 3NF DECOMPOSITION
+# FUNCTION 8: GENERATE 3NF DECOMPOSITION
 # ==================================================
 
 def generate_3nf_decomposition(
@@ -258,58 +336,60 @@ def generate_3nf_decomposition(
     functional_dependencies
 ):
 
-    relations = {}
+    minimal_cover = find_minimal_cover(
+        functional_dependencies
+    )
 
-    for determinant, dependent in functional_dependencies:
+    relations = []
 
-        determinant_attributes = {
+    # Create a relation for every dependency
+
+    for determinant, dependent in minimal_cover:
+
+        relation = {
             attr.strip()
             for attr in determinant.split(",")
+            if attr.strip()
         }
 
-        if dependent in determinant_attributes:
-            continue
+        relation.add(dependent)
 
-        determinant_key = frozenset(determinant_attributes)
+        if relation not in relations:
+            relations.append(relation)
 
-        if determinant_key not in relations:
-            relations[determinant_key] = set(
-                determinant_attributes
-            )
-
-        relations[determinant_key].add(dependent)
-
-    decomposed_relations = list(relations.values())
+    # Remove relations contained in another relation
 
     final_relations = []
 
-    for relation in decomposed_relations:
+    for relation in relations:
 
         is_subset = any(
-            relation < other_relation
-            for other_relation in decomposed_relations
+            relation < other
+            for other in relations
         )
 
         if not is_subset and relation not in final_relations:
             final_relations.append(relation)
 
+    # Add a candidate-key relation if one is not already present
+
     for key in candidate_keys:
 
         key_set = set(key)
 
-        key_is_present = any(
+        key_present = any(
             key_set.issubset(relation)
             for relation in final_relations
         )
 
-        if not key_is_present:
+        if not key_present:
             final_relations.append(key_set)
 
     return final_relations
 
 
 # ==================================================
-# FUNCTION 8: FIND LOCAL CANDIDATE KEYS
+# FUNCTION 9: FIND LOCAL CANDIDATE KEYS
 # ==================================================
 
 def find_local_candidate_keys(
@@ -318,7 +398,10 @@ def find_local_candidate_keys(
 ):
 
     local_attributes = sorted(relation)
+
     local_fds = []
+
+    # Find dependencies implied within the relation
 
     for size in range(1, len(local_attributes) + 1):
 
@@ -329,7 +412,7 @@ def find_local_candidate_keys(
                 functional_dependencies
             )
 
-            for dependent in closure:
+            for dependent in sorted(closure):
 
                 if (
                     dependent in relation
@@ -356,7 +439,7 @@ def quote_identifier(identifier):
 
 
 # ==================================================
-# FUNCTION 9: GENERATE POSTGRESQL SQL
+# FUNCTION 10: GENERATE POSTGRESQL SQL
 # ==================================================
 
 def generate_postgresql_sql(
@@ -373,7 +456,7 @@ def generate_postgresql_sql(
 
     primary_keys = []
 
-    # Step 1: Find a primary key for every table
+    # Find local primary keys
 
     for relation in decomposed_relations:
 
@@ -387,11 +470,10 @@ def generate_postgresql_sql(
         else:
             primary_keys.append(tuple())
 
-    # Step 2: Generate CREATE TABLE statements
+    # Generate CREATE TABLE statements
 
     for index, relation in enumerate(decomposed_relations):
 
-        table_name = table_names[index]
         columns = []
 
         for attribute in sorted(relation):
@@ -402,26 +484,28 @@ def generate_postgresql_sql(
 
         if primary_keys[index]:
 
-            primary_key_columns = ", ".join(
+            pk_columns = ", ".join(
                 quote_identifier(attr)
                 for attr in primary_keys[index]
             )
 
             columns.append(
-                f"    PRIMARY KEY ({primary_key_columns})"
+                f"    PRIMARY KEY ({pk_columns})"
             )
 
         sql = (
-            f"CREATE TABLE {quote_identifier(table_name)} (\n"
+            f"CREATE TABLE {quote_identifier(table_names[index])} (\n"
             + ",\n".join(columns)
             + "\n);"
         )
 
         sql_statements.append(
-            (f"Create Table {table_name}", sql)
+            (f"Create Table {table_names[index]}", sql)
         )
 
-    # Step 3: Generate FOREIGN KEY constraints
+    # Generate foreign keys based on included primary-key attributes
+
+    created_constraints = set()
 
     for source_index, source_relation in enumerate(
         decomposed_relations
@@ -434,19 +518,12 @@ def generate_postgresql_sql(
             if source_index == target_index:
                 continue
 
-            referenced_primary_key = primary_keys[target_index]
+            referenced_key = primary_keys[target_index]
 
             if (
-                referenced_primary_key
-                and set(referenced_primary_key).issubset(
-                    source_relation
-                )
+                referenced_key
+                and set(referenced_key).issubset(source_relation)
             ):
-
-                foreign_key_columns = ", ".join(
-                    quote_identifier(attr)
-                    for attr in referenced_primary_key
-                )
 
                 source_table = table_names[source_index]
                 target_table = table_names[target_index]
@@ -456,18 +533,28 @@ def generate_postgresql_sql(
                     f"{target_table.lower()}"
                 )
 
-                foreign_key_sql = (
+                if constraint_name in created_constraints:
+                    continue
+
+                created_constraints.add(constraint_name)
+
+                fk_columns = ", ".join(
+                    quote_identifier(attr)
+                    for attr in referenced_key
+                )
+
+                sql = (
                     f"ALTER TABLE {quote_identifier(source_table)}\n"
                     f"ADD CONSTRAINT {quote_identifier(constraint_name)}\n"
-                    f"FOREIGN KEY ({foreign_key_columns})\n"
+                    f"FOREIGN KEY ({fk_columns})\n"
                     f"REFERENCES {quote_identifier(target_table)} "
-                    f"({foreign_key_columns});"
+                    f"({fk_columns});"
                 )
 
                 sql_statements.append(
                     (
                         f"Foreign Key: {source_table} → {target_table}",
-                        foreign_key_sql
+                        sql
                     )
                 )
 
@@ -480,7 +567,9 @@ def generate_postgresql_sql(
 
 st.title("Interactive Database Normalization Analyzer")
 
-st.write("Analyze your database schema step by step.")
+st.write(
+    "Analyze your database schema step by step."
+)
 
 
 # ==================================================
@@ -489,7 +578,9 @@ st.write("Analyze your database schema step by step.")
 
 st.header("1. Database Schema Input")
 
-relation_name = st.text_input("Enter Relation Name")
+relation_name = st.text_input(
+    "Enter Relation Name"
+)
 
 attributes_input = st.text_input(
     "Enter Attributes (separate them using commas)",
@@ -507,41 +598,20 @@ attributes = list(dict.fromkeys(attributes))
 if relation_name and attributes:
 
     st.subheader("Schema Preview")
+
     st.write("Relation Name:", relation_name)
     st.write("Attributes:", attributes)
     st.write("Number of Attributes:", len(attributes))
 
 
 # ==================================================
-# 2. PRIMARY KEY SELECTION
+# 2. FUNCTIONAL DEPENDENCY INPUT
 # ==================================================
 
-st.header("2. Primary Key Selection")
-
-primary_key = st.multiselect(
-    "Select Primary Key Attribute(s)",
-    options=attributes
-)
-
-if primary_key:
-
-    st.success(
-        "Selected Primary Key: " + ", ".join(primary_key)
-    )
-
-else:
-
-    st.info("Please select your primary key.")
-
-
-# ==================================================
-# 3. FUNCTIONAL DEPENDENCY INPUT
-# ==================================================
-
-st.header("3. Functional Dependency Input")
+st.header("2. Functional Dependency Input")
 
 st.write("Enter one functional dependency per line.")
-st.write("Use the format: Determinant -> Dependent")
+st.write("Format: Determinant -> Dependent")
 
 fd_input = st.text_area(
     "Enter Functional Dependencies",
@@ -561,49 +631,44 @@ if fd_input.strip():
 
         fd = fd.strip()
 
-        if "->" in fd:
+        if "->" not in fd:
+            invalid_dependencies.append(fd)
+            continue
 
-            determinant, dependent = fd.split("->", 1)
+        determinant, dependent = fd.split("->", 1)
 
-            determinant = determinant.strip()
+        determinant_attributes = [
+            attr.strip()
+            for attr in determinant.split(",")
+            if attr.strip()
+        ]
 
-            determinant_attributes = [
-                attr.strip()
-                for attr in determinant.split(",")
-                if attr.strip()
-            ]
+        dependent_attributes = [
+            attr.strip()
+            for attr in dependent.split(",")
+            if attr.strip()
+        ]
 
-            dependent_attributes = [
-                attr.strip()
-                for attr in dependent.split(",")
-                if attr.strip()
-            ]
+        valid = (
+            determinant_attributes
+            and dependent_attributes
+            and all(attr in attributes for attr in determinant_attributes)
+            and all(attr in attributes for attr in dependent_attributes)
+        )
 
-            if (
-                determinant_attributes
-                and dependent_attributes
-                and all(
-                    attr in attributes
-                    for attr in determinant_attributes
+        if valid:
+
+            for dependent_attribute in dependent_attributes:
+
+                dependency = (
+                    ", ".join(determinant_attributes),
+                    dependent_attribute
                 )
-                and all(
-                    attr in attributes
-                    for attr in dependent_attributes
-                )
-            ):
 
-                for dependent_attribute in dependent_attributes:
-
-                    functional_dependencies.append(
-                        (determinant, dependent_attribute)
-                    )
-
-            else:
-
-                invalid_dependencies.append(fd)
+                if dependency not in functional_dependencies:
+                    functional_dependencies.append(dependency)
 
         else:
-
             invalid_dependencies.append(fd)
 
 
@@ -624,14 +689,14 @@ if invalid_dependencies:
 
 
 # ==================================================
-# 4. CANDIDATE KEY ANALYSIS
+# 3. CANDIDATE KEY AND PRIMARY KEY ANALYSIS
 # ==================================================
 
-st.header("4. Candidate Key Analysis")
+st.header("3. Candidate Key and Primary Key Analysis")
 
 candidate_keys = []
 
-if attributes and functional_dependencies:
+if attributes and not invalid_dependencies:
 
     candidate_keys = find_candidate_keys(
         attributes,
@@ -649,13 +714,29 @@ if attributes and functional_dependencies:
             )
 
         st.write(
-            "Total Number of Candidate Keys:",
+            "Total Candidate Keys:",
             len(candidate_keys)
+        )
+
+        key_options = [
+            ", ".join(key)
+            for key in candidate_keys
+        ]
+
+        selected_key = st.selectbox(
+            "Choose one candidate key as the primary key",
+            options=key_options
+        )
+
+        primary_key = tuple(selected_key.split(", "))
+
+        st.success(
+            "Selected Primary Key: " + ", ".join(primary_key)
         )
 
     else:
 
-        st.warning("No candidate keys found.")
+        st.warning("No candidate key found.")
 
 else:
 
@@ -666,10 +747,10 @@ else:
 
 
 # ==================================================
-# 5. FIRST NORMAL FORM (1NF) ANALYSIS
+# 4. FIRST NORMAL FORM
 # ==================================================
 
-st.header("5. First Normal Form (1NF) Analysis")
+st.header("4. First Normal Form (1NF) Analysis")
 
 st.write(
     "Check whether every cell contains only one atomic value."
@@ -701,18 +782,17 @@ else:
 
 
 # ==================================================
-# 6. SECOND NORMAL FORM (2NF) ANALYSIS
+# 5. SECOND NORMAL FORM
 # ==================================================
 
-st.header("6. Second Normal Form (2NF) Analysis")
+st.header("5. Second Normal Form (2NF) Analysis")
 
-if attributes and functional_dependencies and candidate_keys:
+if attributes and candidate_keys:
 
     if atomic_values != "Yes":
 
         st.warning(
-            "Please confirm that the relation satisfies 1NF "
-            "before checking 2NF."
+            "Please confirm 1NF before checking 2NF."
         )
 
     else:
@@ -729,15 +809,8 @@ if attributes and functional_dependencies and candidate_keys:
                 "2NF Check Failed: Partial dependencies were found."
             )
 
-            st.subheader("Partial Dependencies")
-
             for determinant, dependent in partial_dependencies:
                 st.write(f"{determinant} → {dependent}")
-
-            st.info(
-                "These non-prime attributes are determined by "
-                "a proper subset of a candidate key."
-            )
 
         else:
 
@@ -747,24 +820,21 @@ if attributes and functional_dependencies and candidate_keys:
 
 else:
 
-    st.info(
-        "Enter attributes and functional dependencies "
-        "to perform 2NF analysis."
-    )
+    st.info("Enter a valid schema to perform 2NF analysis.")
 
 
 # ==================================================
-# 7. THIRD NORMAL FORM (3NF) ANALYSIS
+# 6. THIRD NORMAL FORM
 # ==================================================
 
-st.header("7. Third Normal Form (3NF) Analysis")
+st.header("6. Third Normal Form (3NF) Analysis")
 
-if attributes and functional_dependencies and candidate_keys:
+if attributes and candidate_keys:
 
     if atomic_values != "Yes":
 
         st.warning(
-            "Please confirm that the relation satisfies 1NF first."
+            "Please confirm 1NF before checking 3NF."
         )
 
     else:
@@ -781,43 +851,37 @@ if attributes and functional_dependencies and candidate_keys:
                 "3NF Check Failed: Functional dependency violations found."
             )
 
-            st.subheader("3NF Violations")
-
             for determinant, dependent in violations:
                 st.write(f"{determinant} → {dependent}")
 
             st.info(
-                "The determinant is not a superkey and the "
-                "dependent attribute is not prime."
+                "The determinant is not a superkey and "
+                "the dependent attribute is not prime."
             )
 
         else:
 
             st.success(
-                "3NF Check Passed: All functional dependencies "
-                "satisfy the 3NF condition."
+                "3NF Check Passed: All dependencies satisfy 3NF."
             )
 
 else:
 
-    st.info(
-        "Enter attributes and functional dependencies "
-        "to perform 3NF analysis."
-    )
+    st.info("Enter a valid schema to perform 3NF analysis.")
 
 
 # ==================================================
-# 8. BOYCE-CODD NORMAL FORM (BCNF) ANALYSIS
+# 7. BCNF
 # ==================================================
 
-st.header("8. Boyce-Codd Normal Form (BCNF) Analysis")
+st.header("7. Boyce-Codd Normal Form (BCNF) Analysis")
 
-if attributes and functional_dependencies and candidate_keys:
+if attributes and candidate_keys:
 
     if atomic_values != "Yes":
 
         st.warning(
-            "Please confirm that the relation satisfies 1NF first."
+            "Please confirm 1NF before checking BCNF."
         )
 
     else:
@@ -832,8 +896,6 @@ if attributes and functional_dependencies and candidate_keys:
             st.error(
                 "BCNF Check Failed: Non-superkey determinants found."
             )
-
-            st.subheader("BCNF Violations")
 
             for determinant, dependent in bcnf_violations:
                 st.write(f"{determinant} → {dependent}")
@@ -851,21 +913,18 @@ if attributes and functional_dependencies and candidate_keys:
 
 else:
 
-    st.info(
-        "Enter attributes and functional dependencies "
-        "to perform BCNF analysis."
-    )
+    st.info("Enter a valid schema to perform BCNF analysis.")
 
 
 # ==================================================
-# 9. AUTOMATIC DATABASE DECOMPOSITION
+# 8. AUTOMATIC DATABASE DECOMPOSITION
 # ==================================================
 
-st.header("9. Automatic Database Decomposition")
+st.header("8. Automatic Database Decomposition")
 
 decomposed_relations = []
 
-if attributes and functional_dependencies and candidate_keys:
+if attributes and candidate_keys:
 
     decomposed_relations = generate_3nf_decomposition(
         attributes,
@@ -906,25 +965,23 @@ if attributes and functional_dependencies and candidate_keys:
             )
 
     st.info(
-        "These are proposed decomposed relations generated "
-        "using a basic 3NF synthesis approach. Formal "
-        "lossless-join and dependency-preservation guarantees "
-        "have not yet been verified."
+        "The decomposition uses the standard 3NF synthesis "
+        "approach based on a minimal cover. Formal guarantees "
+        "depend on the correctness of the supplied dependencies."
     )
 
 else:
 
     st.info(
-        "Enter attributes and functional dependencies "
-        "to generate decomposed tables."
+        "Enter a valid schema to generate decomposed tables."
     )
 
 
 # ==================================================
-# 10. POSTGRESQL SQL GENERATION
+# 9. POSTGRESQL SQL GENERATION
 # ==================================================
 
-st.header("10. PostgreSQL SQL Generation")
+st.header("9. PostgreSQL SQL Generation")
 
 if decomposed_relations:
 
@@ -940,9 +997,14 @@ if decomposed_relations:
         st.write(f"### {label}")
         st.code(sql, language="sql")
 
+    st.caption(
+        "SQL is generated for review. It is not executed "
+        "against a live PostgreSQL database. Foreign keys "
+        "are inferred from included primary-key attributes."
+    )
+
 else:
 
     st.info(
-        "Valid candidate keys and decomposed tables are required "
-        "to generate PostgreSQL SQL."
+        "Valid decomposed tables are required to generate SQL."
     )
