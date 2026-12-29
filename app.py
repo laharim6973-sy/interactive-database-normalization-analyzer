@@ -323,7 +323,17 @@ def find_local_candidate_keys(
 
 
 # ==================================================
+# HELPER FUNCTION: Safely Quote SQL Identifiers
+# ==================================================
+
+def quote_identifier(identifier):
+
+    return '"' + identifier.replace('"', '""') + '"'
+
+
+# ==================================================
 # FUNCTION 9: Generate PostgreSQL SQL
+# WITH PRIMARY KEYS AND FOREIGN KEYS
 # ==================================================
 
 def generate_postgresql_sql(
@@ -333,43 +343,118 @@ def generate_postgresql_sql(
 
     sql_statements = []
 
-    for index, relation in enumerate(
-        decomposed_relations,
-        start=1
-    ):
+    table_names = [
+        f"Table_{index}"
+        for index in range(1, len(decomposed_relations) + 1)
+    ]
 
-        table_name = f"Table_{index}"
+    primary_keys = []
+
+    # Step 1: Find a primary key for every table
+
+    for relation in decomposed_relations:
 
         local_keys = find_local_candidate_keys(
             relation,
             functional_dependencies
         )
 
+        if local_keys:
+            primary_keys.append(tuple(local_keys[0]))
+        else:
+            primary_keys.append(tuple())
+
+    # Step 2: Generate CREATE TABLE statements
+
+    for index, relation in enumerate(decomposed_relations):
+
+        table_name = table_names[index]
+
         columns = []
 
         for attribute in sorted(relation):
 
             column_definition = (
-                f"    {attribute} VARCHAR(255)"
+                f"    {quote_identifier(attribute)} VARCHAR(255)"
             )
 
             columns.append(column_definition)
 
-        if local_keys:
+        if primary_keys[index]:
 
-            primary_key = list(local_keys[0])
+            primary_key_columns = ", ".join(
+                quote_identifier(attr)
+                for attr in primary_keys[index]
+            )
 
             columns.append(
-                "    PRIMARY KEY (" + ", ".join(primary_key) + ")"
+                f"    PRIMARY KEY ({primary_key_columns})"
             )
 
         sql = (
-            f"CREATE TABLE {table_name} (\n"
+            f"CREATE TABLE {quote_identifier(table_name)} (\n"
             + ",\n".join(columns)
             + "\n);"
         )
 
-        sql_statements.append(sql)
+        sql_statements.append(
+            (f"Create Table {table_name}", sql)
+        )
+
+    # Step 3: Generate FOREIGN KEY constraints
+
+    for source_index, source_relation in enumerate(
+        decomposed_relations
+    ):
+
+        for target_index, target_relation in enumerate(
+            decomposed_relations
+        ):
+
+            # A table cannot reference itself
+
+            if source_index == target_index:
+                continue
+
+            referenced_primary_key = primary_keys[target_index]
+
+            # Check whether the referenced primary key
+            # exists in the source table
+
+            if (
+                referenced_primary_key
+                and set(referenced_primary_key).issubset(
+                    source_relation
+                )
+            ):
+
+                foreign_key_columns = ", ".join(
+                    quote_identifier(attr)
+                    for attr in referenced_primary_key
+                )
+
+                source_table = table_names[source_index]
+                target_table = table_names[target_index]
+
+                constraint_name = (
+                    f"fk_{source_table.lower()}_"
+                    f"{target_table.lower()}"
+                )
+
+                foreign_key_sql = (
+                    f"ALTER TABLE {quote_identifier(source_table)}\n"
+                    f"ADD CONSTRAINT {quote_identifier(constraint_name)}\n"
+                    f"FOREIGN KEY ({foreign_key_columns})\n"
+                    f"REFERENCES {quote_identifier(target_table)} "
+                    f"({foreign_key_columns});"
+                )
+
+                sql_statements.append(
+                    (
+                        f"Foreign Key: {source_table} → {target_table}",
+                        foreign_key_sql
+                    )
+                )
 
     return sql_statements
 
@@ -845,9 +930,9 @@ if decomposed_relations:
 
     st.subheader("Generated PostgreSQL SQL")
 
-    for index, sql in enumerate(sql_statements, start=1):
+    for label, sql in sql_statements:
 
-        st.write(f"### Table {index}")
+        st.write(f"### {label}")
 
         st.code(sql, language="sql")
 
