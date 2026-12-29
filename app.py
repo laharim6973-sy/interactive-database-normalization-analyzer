@@ -6,7 +6,8 @@ st.title("Interactive Database Normalization Analyzer")
 
 st.write("Analyze your database schema step by step.")
 
-# Section for entering database details
+
+# 1. Database Schema Input
 st.header("1. Database Schema Input")
 
 # Get relation name from the user
@@ -34,8 +35,7 @@ if relation_name and attributes:
     st.write("Number of Attributes:", len(attributes))
 
 
-
-# Primary Key Selection
+# 2. Primary Key Selection
 st.header("2. Primary Key Selection")
 
 # Allow users to select one or more attributes
@@ -53,8 +53,7 @@ else:
     st.info("Please select your primary key.")
 
 
-
-# Functional Dependency Input
+# 3. Functional Dependency Input
 st.header("3. Functional Dependency Input")
 
 st.write("Enter one functional dependency per line.")
@@ -63,7 +62,11 @@ st.write("Use the format: Determinant -> Dependent")
 # Get functional dependencies from the user
 fd_input = st.text_area(
     "Enter Functional Dependencies",
-    placeholder="Student_ID -> Student_Name\nCourse_ID -> Course_Name, Instructor_ID\nInstructor_ID -> Instructor_Name"
+    placeholder=(
+        "Student_ID -> Student_Name\n"
+        "Course_ID -> Course_Name, Instructor_ID\n"
+        "Instructor_ID -> Instructor_Name"
+    )
 )
 
 # Store the functional dependencies
@@ -79,12 +82,21 @@ if fd_input.strip():
             determinant, dependent = fd.split("->", 1)
 
             determinant = determinant.strip()
-            dependent = dependent.strip()
 
-            if determinant and dependent:
-                functional_dependencies.append(
-                    (determinant, dependent)
-                )
+            # Separate multiple dependent attributes
+            dependent_attributes = [
+                attribute.strip()
+                for attribute in dependent.split(",")
+                if attribute.strip()
+            ]
+
+            if determinant and dependent_attributes:
+
+                for dependent_attribute in dependent_attributes:
+
+                    functional_dependencies.append(
+                        (determinant, dependent_attribute)
+                    )
 
     # Display the entered dependencies
     if functional_dependencies:
@@ -96,5 +108,3 @@ if fd_input.strip():
 
     else:
         st.warning("Please enter valid functional dependencies.")
-
-
