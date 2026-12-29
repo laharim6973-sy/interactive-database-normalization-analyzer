@@ -171,6 +171,48 @@ def find_3nf_violations(
 
 
 # --------------------------------------------------
+# FUNCTION 5: Find BCNF Violations
+# --------------------------------------------------
+
+def find_bcnf_violations(
+    attributes,
+    functional_dependencies
+):
+
+    violations = []
+
+    # Check every functional dependency
+    for determinant, dependent in functional_dependencies:
+
+        # Convert determinant into a set
+        determinant_attributes = {
+            attr.strip()
+            for attr in determinant.split(",")
+        }
+
+        # Calculate determinant closure
+        closure = calculate_closure(
+            determinant_attributes,
+            functional_dependencies
+        )
+
+        # Check whether determinant is a superkey
+        is_superkey = set(attributes).issubset(closure)
+
+        # In BCNF, every non-trivial determinant must be a superkey
+        if not is_superkey:
+
+            violations.append(
+                (determinant, dependent)
+            )
+
+    return violations
+
+
+
+
+
+# --------------------------------------------------
 # STREAMLIT APPLICATION
 # --------------------------------------------------
 
@@ -554,5 +596,67 @@ else:
         "Enter attributes and functional dependencies "
         "to perform 3NF analysis."
     )
+
+
+
+# --------------------------------------------------
+# 8. BOYCE-CODD NORMAL FORM (BCNF) ANALYSIS
+# --------------------------------------------------
+
+st.header("8. Boyce-Codd Normal Form (BCNF) Analysis")
+
+if attributes and functional_dependencies:
+
+    if not find_candidate_keys(attributes, functional_dependencies):
+
+        st.warning(
+            "Cannot perform BCNF analysis because no candidate key was found."
+        )
+
+    elif atomic_values != "Yes":
+
+        st.warning(
+            "Please confirm that the relation satisfies 1NF first."
+        )
+
+    else:
+
+        # Find BCNF violations
+        bcnf_violations = find_bcnf_violations(
+            attributes,
+            functional_dependencies
+        )
+
+        if bcnf_violations:
+
+            st.error(
+                "BCNF Check Failed: Non-superkey determinants found."
+            )
+
+            st.subheader("BCNF Violations")
+
+            for determinant, dependent in bcnf_violations:
+
+                st.write(
+                    f"{determinant} → {dependent}"
+                )
+
+            st.info(
+                "Every determinant in BCNF must be a superkey."
+            )
+
+        else:
+
+            st.success(
+                "BCNF Check Passed: Every determinant is a superkey."
+            )
+
+else:
+
+    st.info(
+        "Enter attributes and functional dependencies "
+        "to perform BCNF analysis."
+    )
+
 
 
