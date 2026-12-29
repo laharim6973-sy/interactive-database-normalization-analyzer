@@ -141,3 +141,38 @@ if fd_input.strip():
 
     else:
         st.warning("Please enter valid functional dependencies.")
+
+
+
+# Function to find all candidate keys
+def find_candidate_keys(attributes, functional_dependencies):
+
+    candidate_keys = []
+
+    # Check combinations of different sizes
+    for size in range(1, len(attributes) + 1):
+
+        for combination in combinations(attributes, size):
+
+            # Calculate closure of the combination
+            closure = calculate_closure(
+                combination,
+                functional_dependencies
+            )
+
+            # Check whether closure contains all attributes
+            if set(attributes).issubset(closure):
+
+                # Check minimality
+                is_minimal = True
+
+                for key in candidate_keys:
+                    if set(key).issubset(set(combination)):
+                        is_minimal = False
+                        break
+
+                if is_minimal:
+                    candidate_keys.append(combination)
+
+    return candidate_keys
+
