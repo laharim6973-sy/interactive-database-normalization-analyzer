@@ -1,6 +1,8 @@
 
 import streamlit as st
 
+from itertools import combinations
+
 # Page title
 st.title("Interactive Database Normalization Analyzer")
 
