@@ -121,6 +121,55 @@ def find_partial_dependencies(
 
 
 
+
+# --------------------------------------------------
+# FUNCTION 4: Find 3NF Violations
+# --------------------------------------------------
+
+def find_3nf_violations(
+    attributes,
+    candidate_keys,
+    functional_dependencies
+):
+
+    violations = []
+
+    # Find all prime attributes
+    prime_attributes = set()
+
+    for key in candidate_keys:
+        prime_attributes.update(key)
+
+    # Check every functional dependency
+    for determinant, dependent in functional_dependencies:
+
+        # Convert determinant into a set
+        determinant_attributes = {
+            attr.strip()
+            for attr in determinant.split(",")
+        }
+
+        # Calculate determinant closure
+        closure = calculate_closure(
+            determinant_attributes,
+            functional_dependencies
+        )
+
+        # Check whether determinant is a superkey
+        is_superkey = set(attributes).issubset(closure)
+
+        # Check the 3NF condition
+        if not is_superkey and dependent not in prime_attributes:
+
+            violations.append(
+                (determinant, dependent)
+            )
+
+    return violations
+
+
+
+
 # --------------------------------------------------
 # STREAMLIT APPLICATION
 # --------------------------------------------------
@@ -434,4 +483,76 @@ else:
         "Enter attributes and functional dependencies "
         "to perform 2NF analysis."
     )
+
+
+
+
+# --------------------------------------------------
+# 7. THIRD NORMAL FORM (3NF) ANALYSIS
+# --------------------------------------------------
+
+st.header("7. Third Normal Form (3NF) Analysis")
+
+if attributes and functional_dependencies:
+
+    # Calculate candidate keys
+    candidate_keys = find_candidate_keys(
+        attributes,
+        functional_dependencies
+    )
+
+    if not candidate_keys:
+
+        st.warning(
+            "Cannot perform 3NF analysis because no candidate key was found."
+        )
+
+    elif atomic_values != "Yes":
+
+        st.warning(
+            "Please confirm that the relation satisfies 1NF first."
+        )
+
+    else:
+
+        # Find 3NF violations
+        violations = find_3nf_violations(
+            attributes,
+            candidate_keys,
+            functional_dependencies
+        )
+
+        if violations:
+
+            st.error(
+                "3NF Check Failed: Functional dependency violations found."
+            )
+
+            st.subheader("3NF Violations")
+
+            for determinant, dependent in violations:
+
+                st.write(
+                    f"{determinant} → {dependent}"
+                )
+
+            st.info(
+                "The determinant is not a superkey and the dependent "
+                "attribute is not prime."
+            )
+
+        else:
+
+            st.success(
+                "3NF Check Passed: All functional dependencies "
+                "satisfy the 3NF condition."
+            )
+
+else:
+
+    st.info(
+        "Enter attributes and functional dependencies "
+        "to perform 3NF analysis."
+    )
+
 
