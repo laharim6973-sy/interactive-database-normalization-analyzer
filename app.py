@@ -52,3 +52,49 @@ if primary_key:
 else:
     st.info("Please select your primary key.")
 
+
+
+# Functional Dependency Input
+st.header("3. Functional Dependency Input")
+
+st.write("Enter one functional dependency per line.")
+st.write("Use the format: Determinant -> Dependent")
+
+# Get functional dependencies from the user
+fd_input = st.text_area(
+    "Enter Functional Dependencies",
+    placeholder="Student_ID -> Student_Name\nCourse_ID -> Course_Name, Instructor_ID\nInstructor_ID -> Instructor_Name"
+)
+
+# Store the functional dependencies
+functional_dependencies = []
+
+# Process the entered dependencies
+if fd_input.strip():
+
+    for fd in fd_input.splitlines():
+
+        if "->" in fd:
+
+            determinant, dependent = fd.split("->", 1)
+
+            determinant = determinant.strip()
+            dependent = dependent.strip()
+
+            if determinant and dependent:
+                functional_dependencies.append(
+                    (determinant, dependent)
+                )
+
+    # Display the entered dependencies
+    if functional_dependencies:
+
+        st.subheader("Functional Dependency Preview")
+
+        for determinant, dependent in functional_dependencies:
+            st.write(f"{determinant} → {dependent}")
+
+    else:
+        st.warning("Please enter valid functional dependencies.")
+
+
