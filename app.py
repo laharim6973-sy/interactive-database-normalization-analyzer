@@ -32,3 +32,23 @@ if relation_name and attributes:
     st.write("Relation Name:", relation_name)
     st.write("Attributes:", attributes)
     st.write("Number of Attributes:", len(attributes))
+
+
+
+# Primary Key Selection
+st.header("2. Primary Key Selection")
+
+# Allow users to select one or more attributes
+primary_key = st.multiselect(
+    "Select Primary Key Attribute(s)",
+    options=attributes
+)
+
+# Display the selected primary key
+if primary_key:
+    st.success(
+        "Selected Primary Key: " + ", ".join(primary_key)
+    )
+else:
+    st.info("Please select your primary key.")
+
