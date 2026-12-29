@@ -277,3 +277,42 @@ else:
         "Please enter valid attributes and functional dependencies "
         "to calculate candidate keys."
     )
+
+
+
+
+# --------------------------------------------------
+# 5. FIRST NORMAL FORM (1NF) ANALYSIS
+# --------------------------------------------------
+
+st.header("5. First Normal Form (1NF) Analysis")
+
+st.write(
+    "Check whether every cell contains only one atomic value."
+)
+
+# Ask the user about atomicity
+atomic_values = st.radio(
+    "Are all attribute values atomic (single-valued)?",
+    options=["Yes", "No", "Not Sure"],
+    index=2
+)
+
+# Display the 1NF result
+if atomic_values == "Yes":
+
+    st.success(
+        "1NF Check Passed: All values are confirmed to be atomic."
+    )
+
+elif atomic_values == "No":
+
+    st.error(
+        "1NF Check Failed: Some attributes contain multiple values."
+    )
+
+else:
+
+    st.warning(
+        "1NF cannot be confirmed. Please inspect your table data."
+    )
