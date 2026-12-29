@@ -3,9 +3,20 @@ import streamlit as st
 from itertools import combinations
 
 
-# --------------------------------------------------
+# ==================================================
+# STREAMLIT PAGE CONFIGURATION
+# ==================================================
+
+st.set_page_config(
+    page_title="Database Normalization Analyzer",
+    page_icon="📊",
+    layout="wide"
+)
+
+
+# ==================================================
 # FUNCTION 1: Calculate Attribute Closure
-# --------------------------------------------------
+# ==================================================
 
 def calculate_closure(attribute_set, functional_dependencies):
 
@@ -32,9 +43,9 @@ def calculate_closure(attribute_set, functional_dependencies):
     return closure
 
 
-# --------------------------------------------------
-# FUNCTION 2: Find All Candidate Keys
-# --------------------------------------------------
+# ==================================================
+# FUNCTION 2: Find Candidate Keys
+# ==================================================
 
 def find_candidate_keys(attributes, functional_dependencies):
 
@@ -65,9 +76,9 @@ def find_candidate_keys(attributes, functional_dependencies):
     return candidate_keys
 
 
-# --------------------------------------------------
+# ==================================================
 # FUNCTION 3: Find Prime Attributes
-# --------------------------------------------------
+# ==================================================
 
 def find_prime_attributes(candidate_keys):
 
@@ -79,9 +90,9 @@ def find_prime_attributes(candidate_keys):
     return prime_attributes
 
 
-# --------------------------------------------------
+# ==================================================
 # FUNCTION 4: Find Partial Dependencies
-# --------------------------------------------------
+# ==================================================
 
 def find_partial_dependencies(
     attributes,
@@ -93,7 +104,6 @@ def find_partial_dependencies(
 
     prime_attributes = find_prime_attributes(candidate_keys)
 
-    # Check every proper subset of every candidate key
     for key in candidate_keys:
 
         key_attributes = list(key)
@@ -107,7 +117,6 @@ def find_partial_dependencies(
                     functional_dependencies
                 )
 
-                # Find non-prime attributes determined by this subset
                 for dependent in closure:
 
                     if (
@@ -127,9 +136,9 @@ def find_partial_dependencies(
     return partial_dependencies
 
 
-# --------------------------------------------------
+# ==================================================
 # FUNCTION 5: Find 3NF Violations
-# --------------------------------------------------
+# ==================================================
 
 def find_3nf_violations(
     attributes,
@@ -141,7 +150,6 @@ def find_3nf_violations(
 
     prime_attributes = find_prime_attributes(candidate_keys)
 
-    # Check all possible determinant combinations
     for size in range(1, len(attributes) + 1):
 
         for determinant in combinations(attributes, size):
@@ -158,7 +166,6 @@ def find_3nf_violations(
 
             for dependent in closure:
 
-                # Ignore trivial dependencies
                 if dependent in determinant:
                     continue
 
@@ -175,9 +182,9 @@ def find_3nf_violations(
     return violations
 
 
-# --------------------------------------------------
+# ==================================================
 # FUNCTION 6: Find BCNF Violations
-# --------------------------------------------------
+# ==================================================
 
 def find_bcnf_violations(
     attributes,
@@ -186,7 +193,6 @@ def find_bcnf_violations(
 
     violations = []
 
-    # Check all possible determinant combinations
     for size in range(1, len(attributes) + 1):
 
         for determinant in combinations(attributes, size):
@@ -202,7 +208,6 @@ def find_bcnf_violations(
 
                 for dependent in closure:
 
-                    # Ignore trivial dependencies
                     if dependent in determinant:
                         continue
 
@@ -217,9 +222,9 @@ def find_bcnf_violations(
     return violations
 
 
-# --------------------------------------------------
+# ==================================================
 # FUNCTION 7: Generate 3NF Decomposition
-# --------------------------------------------------
+# ==================================================
 
 def generate_3nf_decomposition(
     attributes,
@@ -229,7 +234,6 @@ def generate_3nf_decomposition(
 
     relations = {}
 
-    # Group dependencies by determinant
     for determinant, dependent in functional_dependencies:
 
         determinant_attributes = {
@@ -237,7 +241,6 @@ def generate_3nf_decomposition(
             for attr in determinant.split(",")
         }
 
-        # Ignore trivial dependencies
         if dependent in determinant_attributes:
             continue
 
@@ -253,7 +256,6 @@ def generate_3nf_decomposition(
 
     decomposed_relations = list(relations.values())
 
-    # Remove relations that are proper subsets of other relations
     final_relations = []
 
     for relation in decomposed_relations:
@@ -266,7 +268,6 @@ def generate_3nf_decomposition(
         if not is_subset and relation not in final_relations:
             final_relations.append(relation)
 
-    # Make sure at least one relation contains an original candidate key
     for key in candidate_keys:
 
         key_set = set(key)
@@ -282,9 +283,9 @@ def generate_3nf_decomposition(
     return final_relations
 
 
-# --------------------------------------------------
+# ==================================================
 # FUNCTION 8: Find Local Candidate Keys
-# --------------------------------------------------
+# ==================================================
 
 def find_local_candidate_keys(
     relation,
@@ -293,8 +294,6 @@ def find_local_candidate_keys(
 
     local_attributes = sorted(relation)
 
-    # Generate the projected FDs for this decomposed relation.
-    # This also considers dependencies implied by the original FDs.
     local_fds = []
 
     for size in range(1, len(local_attributes) + 1):
@@ -323,11 +322,9 @@ def find_local_candidate_keys(
     )
 
 
-
-
-# --------------------------------------------------
-# FUNCTION 9: Generate PostgreSQL CREATE TABLE SQL
-# --------------------------------------------------
+# ==================================================
+# FUNCTION 9: Generate PostgreSQL SQL
+# ==================================================
 
 def generate_postgresql_sql(
     decomposed_relations,
@@ -336,19 +333,13 @@ def generate_postgresql_sql(
 
     sql_statements = []
 
-    table_names = []
+    for index, relation in enumerate(
+        decomposed_relations,
+        start=1
+    ):
 
-    # Generate names for the decomposed tables
-    for index in range(len(decomposed_relations)):
+        table_name = f"Table_{index}"
 
-        table_names.append(f"Table_{index + 1}")
-
-    # Generate SQL for each table
-    for index, relation in enumerate(decomposed_relations):
-
-        table_name = table_names[index]
-
-        # Find candidate keys of the current table
         local_keys = find_local_candidate_keys(
             relation,
             functional_dependencies
@@ -356,7 +347,6 @@ def generate_postgresql_sql(
 
         columns = []
 
-        # Add each attribute as a column
         for attribute in sorted(relation):
 
             column_definition = (
@@ -365,7 +355,6 @@ def generate_postgresql_sql(
 
             columns.append(column_definition)
 
-        # Use the first local candidate key as the primary key
         if local_keys:
 
             primary_key = list(local_keys[0])
@@ -374,7 +363,6 @@ def generate_postgresql_sql(
                 "    PRIMARY KEY (" + ", ".join(primary_key) + ")"
             )
 
-        # Combine all column definitions
         sql = (
             f"CREATE TABLE {table_name} (\n"
             + ",\n".join(columns)
@@ -386,64 +374,9 @@ def generate_postgresql_sql(
     return sql_statements
 
 
-
-# --------------------------------------------------
-# 10. POSTGRESQL SQL GENERATION
-# --------------------------------------------------
-
-st.header("10. PostgreSQL SQL Generation")
-
-if attributes and functional_dependencies:
-
-    candidate_keys = find_candidate_keys(
-        attributes,
-        functional_dependencies
-    )
-
-    if candidate_keys:
-
-        decomposed_relations = generate_3nf_decomposition(
-            attributes,
-            candidate_keys,
-            functional_dependencies
-        )
-
-        sql_statements = generate_postgresql_sql(
-            decomposed_relations,
-            functional_dependencies
-        )
-
-        st.subheader("Generated PostgreSQL SQL")
-
-        for index, sql in enumerate(sql_statements, start=1):
-
-            st.write(f"### Table {index}")
-
-            st.code(sql, language="sql")
-
-    else:
-
-        st.warning(
-            "Candidate keys are required to generate SQL."
-        )
-
-else:
-
-    st.info(
-        "Enter your schema and functional dependencies first."
-    )
-
-
-
-# --------------------------------------------------
+# ==================================================
 # STREAMLIT APPLICATION
-# --------------------------------------------------
-
-st.set_page_config(
-    page_title="Database Normalization Analyzer",
-    page_icon="📊",
-    layout="wide"
-)
+# ==================================================
 
 st.title("Interactive Database Normalization Analyzer")
 
@@ -452,9 +385,9 @@ st.write(
 )
 
 
-# --------------------------------------------------
+# ==================================================
 # 1. DATABASE SCHEMA INPUT
-# --------------------------------------------------
+# ==================================================
 
 st.header("1. Database Schema Input")
 
@@ -473,7 +406,6 @@ attributes = [
     if attribute.strip()
 ]
 
-# Remove duplicate attributes
 attributes = list(dict.fromkeys(attributes))
 
 if relation_name and attributes:
@@ -485,9 +417,9 @@ if relation_name and attributes:
     st.write("Number of Attributes:", len(attributes))
 
 
-# --------------------------------------------------
+# ==================================================
 # 2. PRIMARY KEY SELECTION
-# --------------------------------------------------
+# ==================================================
 
 st.header("2. Primary Key Selection")
 
@@ -507,9 +439,9 @@ else:
     st.info("Please select your primary key.")
 
 
-# --------------------------------------------------
+# ==================================================
 # 3. FUNCTIONAL DEPENDENCY INPUT
-# --------------------------------------------------
+# ==================================================
 
 st.header("3. Functional Dependency Input")
 
@@ -597,11 +529,13 @@ if invalid_dependencies:
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # 4. CANDIDATE KEY ANALYSIS
-# --------------------------------------------------
+# ==================================================
 
 st.header("4. Candidate Key Analysis")
+
+candidate_keys = []
 
 if attributes and functional_dependencies:
 
@@ -637,9 +571,9 @@ else:
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # 5. FIRST NORMAL FORM (1NF) ANALYSIS
-# --------------------------------------------------
+# ==================================================
 
 st.header("5. First Normal Form (1NF) Analysis")
 
@@ -672,18 +606,13 @@ else:
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # 6. SECOND NORMAL FORM (2NF) ANALYSIS
-# --------------------------------------------------
+# ==================================================
 
 st.header("6. Second Normal Form (2NF) Analysis")
 
-if attributes and functional_dependencies:
-
-    candidate_keys = find_candidate_keys(
-        attributes,
-        functional_dependencies
-    )
+if attributes and functional_dependencies and candidate_keys:
 
     if atomic_values != "Yes":
 
@@ -731,18 +660,13 @@ else:
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # 7. THIRD NORMAL FORM (3NF) ANALYSIS
-# --------------------------------------------------
+# ==================================================
 
 st.header("7. Third Normal Form (3NF) Analysis")
 
-if attributes and functional_dependencies:
-
-    candidate_keys = find_candidate_keys(
-        attributes,
-        functional_dependencies
-    )
+if attributes and functional_dependencies and candidate_keys:
 
     if atomic_values != "Yes":
 
@@ -790,18 +714,13 @@ else:
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # 8. BOYCE-CODD NORMAL FORM (BCNF) ANALYSIS
-# --------------------------------------------------
+# ==================================================
 
 st.header("8. Boyce-Codd Normal Form (BCNF) Analysis")
 
-if attributes and functional_dependencies:
-
-    candidate_keys = find_candidate_keys(
-        attributes,
-        functional_dependencies
-    )
+if attributes and functional_dependencies and candidate_keys:
 
     if atomic_values != "Yes":
 
@@ -847,78 +766,94 @@ else:
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # 9. AUTOMATIC DATABASE DECOMPOSITION
-# --------------------------------------------------
+# ==================================================
 
 st.header("9. Automatic Database Decomposition")
 
-if attributes and functional_dependencies:
+decomposed_relations = []
 
-    candidate_keys = find_candidate_keys(
+if attributes and functional_dependencies and candidate_keys:
+
+    decomposed_relations = generate_3nf_decomposition(
         attributes,
+        candidate_keys,
         functional_dependencies
     )
 
-    if candidate_keys:
+    st.subheader("Proposed Normalized Tables")
 
-        decomposed_relations = generate_3nf_decomposition(
-            attributes,
-            candidate_keys,
+    for index, relation in enumerate(
+        decomposed_relations,
+        start=1
+    ):
+
+        st.write(f"### Table {index}")
+
+        st.write(
+            "Attributes:",
+            ", ".join(sorted(relation))
+        )
+
+        local_keys = find_local_candidate_keys(
+            relation,
             functional_dependencies
         )
 
-        st.subheader("Proposed Normalized Tables")
+        st.write("Local Candidate Keys:")
 
-        for index, relation in enumerate(
-            decomposed_relations,
-            start=1
-        ):
+        if local_keys:
 
-            st.write(f"### Table {index}")
+            for key in local_keys:
 
-            st.write(
-                "Attributes:",
-                ", ".join(sorted(relation))
+                st.success(", ".join(key))
+
+        else:
+
+            st.warning(
+                "Could not identify a local candidate key."
             )
 
-            # Calculate candidate keys of this table
-            local_keys = find_local_candidate_keys(
-                relation,
-                functional_dependencies
-            )
-
-            st.write("Local Candidate Keys:")
-
-            if local_keys:
-
-                for key in local_keys:
-
-                    st.success(", ".join(key))
-
-            else:
-
-                st.warning(
-                    "Could not identify a local candidate key."
-                )
-
-        st.info(
-            "These are proposed decomposed relations generated "
-            "using a basic 3NF synthesis approach. Formal "
-            "lossless-join and dependency-preservation guarantees "
-            "have not yet been verified."
-        )
-
-    else:
-
-        st.warning(
-            "Cannot decompose the relation because no candidate key "
-            "was found."
-        )
+    st.info(
+        "These are proposed decomposed relations generated "
+        "using a basic 3NF synthesis approach. Formal "
+        "lossless-join and dependency-preservation guarantees "
+        "have not yet been verified."
+    )
 
 else:
 
     st.info(
         "Enter attributes and functional dependencies "
         "to generate decomposed tables."
+    )
+
+
+# ==================================================
+# 10. POSTGRESQL SQL GENERATION
+# ==================================================
+
+st.header("10. PostgreSQL SQL Generation")
+
+if decomposed_relations:
+
+    sql_statements = generate_postgresql_sql(
+        decomposed_relations,
+        functional_dependencies
+    )
+
+    st.subheader("Generated PostgreSQL SQL")
+
+    for index, sql in enumerate(sql_statements, start=1):
+
+        st.write(f"### Table {index}")
+
+        st.code(sql, language="sql")
+
+else:
+
+    st.info(
+        "Valid candidate keys and decomposed tables are required "
+        "to generate PostgreSQL SQL."
     )
