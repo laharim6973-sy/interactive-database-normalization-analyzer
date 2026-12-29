@@ -15,7 +15,33 @@ st.set_page_config(
 
 
 # ==================================================
-# FUNCTION 1: Calculate Attribute Closure
+# HELPER: STORE ONLY MINIMAL DEPENDENCIES
+# ==================================================
+
+def add_minimal_dependency(violations, determinant, dependent):
+
+    new_set = set(determinant)
+
+    for old_determinant, old_dependent in violations:
+
+        if old_dependent == dependent:
+            if set(old_determinant).issubset(new_set):
+                return
+
+    violations[:] = [
+        (old_determinant, old_dependent)
+        for old_determinant, old_dependent in violations
+        if not (
+            old_dependent == dependent
+            and new_set < set(old_determinant)
+        )
+    ]
+
+    violations.append((tuple(determinant), dependent))
+
+
+# ==================================================
+# FUNCTION 1: CALCULATE ATTRIBUTE CLOSURE
 # ==================================================
 
 def calculate_closure(attribute_set, functional_dependencies):
@@ -44,7 +70,7 @@ def calculate_closure(attribute_set, functional_dependencies):
 
 
 # ==================================================
-# FUNCTION 2: Find Candidate Keys
+# FUNCTION 2: FIND CANDIDATE KEYS
 # ==================================================
 
 def find_candidate_keys(attributes, functional_dependencies):
@@ -77,7 +103,7 @@ def find_candidate_keys(attributes, functional_dependencies):
 
 
 # ==================================================
-# FUNCTION 3: Find Prime Attributes
+# FUNCTION 3: FIND PRIME ATTRIBUTES
 # ==================================================
 
 def find_prime_attributes(candidate_keys):
@@ -91,7 +117,7 @@ def find_prime_attributes(candidate_keys):
 
 
 # ==================================================
-# FUNCTION 4: Find Partial Dependencies
+# FUNCTION 4: FIND PARTIAL DEPENDENCIES
 # ==================================================
 
 def find_partial_dependencies(
@@ -101,7 +127,6 @@ def find_partial_dependencies(
 ):
 
     partial_dependencies = []
-
     prime_attributes = find_prime_attributes(candidate_keys)
 
     for key in candidate_keys:
@@ -125,19 +150,20 @@ def find_partial_dependencies(
                         and dependent not in prime_attributes
                     ):
 
-                        dependency = (
-                            ", ".join(subset),
+                        add_minimal_dependency(
+                            partial_dependencies,
+                            subset,
                             dependent
                         )
 
-                        if dependency not in partial_dependencies:
-                            partial_dependencies.append(dependency)
-
-    return partial_dependencies
+    return [
+        (", ".join(determinant), dependent)
+        for determinant, dependent in partial_dependencies
+    ]
 
 
 # ==================================================
-# FUNCTION 5: Find 3NF Violations
+# FUNCTION 5: FIND 3NF VIOLATIONS
 # ==================================================
 
 def find_3nf_violations(
@@ -147,7 +173,6 @@ def find_3nf_violations(
 ):
 
     violations = []
-
     prime_attributes = find_prime_attributes(candidate_keys)
 
     for size in range(1, len(attributes) + 1):
@@ -166,24 +191,25 @@ def find_3nf_violations(
 
             for dependent in closure:
 
-                if dependent in determinant:
-                    continue
+                if (
+                    dependent not in determinant
+                    and dependent not in prime_attributes
+                ):
 
-                if dependent not in prime_attributes:
-
-                    dependency = (
-                        ", ".join(determinant),
+                    add_minimal_dependency(
+                        violations,
+                        determinant,
                         dependent
                     )
 
-                    if dependency not in violations:
-                        violations.append(dependency)
-
-    return violations
+    return [
+        (", ".join(determinant), dependent)
+        for determinant, dependent in violations
+    ]
 
 
 # ==================================================
-# FUNCTION 6: Find BCNF Violations
+# FUNCTION 6: FIND BCNF VIOLATIONS
 # ==================================================
 
 def find_bcnf_violations(
@@ -208,22 +234,22 @@ def find_bcnf_violations(
 
                 for dependent in closure:
 
-                    if dependent in determinant:
-                        continue
+                    if dependent not in determinant:
 
-                    dependency = (
-                        ", ".join(determinant),
-                        dependent
-                    )
+                        add_minimal_dependency(
+                            violations,
+                            determinant,
+                            dependent
+                        )
 
-                    if dependency not in violations:
-                        violations.append(dependency)
-
-    return violations
+    return [
+        (", ".join(determinant), dependent)
+        for determinant, dependent in violations
+    ]
 
 
 # ==================================================
-# FUNCTION 7: Generate 3NF Decomposition
+# FUNCTION 7: GENERATE 3NF DECOMPOSITION
 # ==================================================
 
 def generate_3nf_decomposition(
@@ -247,7 +273,6 @@ def generate_3nf_decomposition(
         determinant_key = frozenset(determinant_attributes)
 
         if determinant_key not in relations:
-
             relations[determinant_key] = set(
                 determinant_attributes
             )
@@ -284,7 +309,7 @@ def generate_3nf_decomposition(
 
 
 # ==================================================
-# FUNCTION 8: Find Local Candidate Keys
+# FUNCTION 8: FIND LOCAL CANDIDATE KEYS
 # ==================================================
 
 def find_local_candidate_keys(
@@ -293,7 +318,6 @@ def find_local_candidate_keys(
 ):
 
     local_attributes = sorted(relation)
-
     local_fds = []
 
     for size in range(1, len(local_attributes) + 1):
@@ -323,7 +347,7 @@ def find_local_candidate_keys(
 
 
 # ==================================================
-# HELPER FUNCTION: Safely Quote SQL Identifiers
+# HELPER: QUOTE SQL IDENTIFIERS
 # ==================================================
 
 def quote_identifier(identifier):
@@ -332,8 +356,7 @@ def quote_identifier(identifier):
 
 
 # ==================================================
-# FUNCTION 9: Generate PostgreSQL SQL
-# WITH PRIMARY KEYS AND FOREIGN KEYS
+# FUNCTION 9: GENERATE POSTGRESQL SQL
 # ==================================================
 
 def generate_postgresql_sql(
@@ -369,16 +392,13 @@ def generate_postgresql_sql(
     for index, relation in enumerate(decomposed_relations):
 
         table_name = table_names[index]
-
         columns = []
 
         for attribute in sorted(relation):
 
-            column_definition = (
+            columns.append(
                 f"    {quote_identifier(attribute)} VARCHAR(255)"
             )
-
-            columns.append(column_definition)
 
         if primary_keys[index]:
 
@@ -411,15 +431,10 @@ def generate_postgresql_sql(
             decomposed_relations
         ):
 
-            # A table cannot reference itself
-
             if source_index == target_index:
                 continue
 
             referenced_primary_key = primary_keys[target_index]
-
-            # Check whether the referenced primary key
-            # exists in the source table
 
             if (
                 referenced_primary_key
@@ -465,9 +480,7 @@ def generate_postgresql_sql(
 
 st.title("Interactive Database Normalization Analyzer")
 
-st.write(
-    "Analyze your database schema step by step."
-)
+st.write("Analyze your database schema step by step.")
 
 
 # ==================================================
@@ -476,9 +489,7 @@ st.write(
 
 st.header("1. Database Schema Input")
 
-relation_name = st.text_input(
-    "Enter Relation Name"
-)
+relation_name = st.text_input("Enter Relation Name")
 
 attributes_input = st.text_input(
     "Enter Attributes (separate them using commas)",
@@ -496,7 +507,6 @@ attributes = list(dict.fromkeys(attributes))
 if relation_name and attributes:
 
     st.subheader("Schema Preview")
-
     st.write("Relation Name:", relation_name)
     st.write("Attributes:", attributes)
     st.write("Number of Attributes:", len(attributes))
@@ -537,7 +547,7 @@ fd_input = st.text_area(
     "Enter Functional Dependencies",
     placeholder=(
         "Student_ID -> Student_Name\n"
-        "Course_ID -> Course_Name, Instructor_ID\n"
+        "Course_ID -> Course_Name\n"
         "Instructor_ID -> Instructor_Name"
     )
 )
@@ -602,7 +612,6 @@ if functional_dependencies:
     st.subheader("Functional Dependency Preview")
 
     for determinant, dependent in functional_dependencies:
-
         st.write(f"{determinant} → {dependent}")
 
 
@@ -723,7 +732,6 @@ if attributes and functional_dependencies and candidate_keys:
             st.subheader("Partial Dependencies")
 
             for determinant, dependent in partial_dependencies:
-
                 st.write(f"{determinant} → {dependent}")
 
             st.info(
@@ -776,7 +784,6 @@ if attributes and functional_dependencies and candidate_keys:
             st.subheader("3NF Violations")
 
             for determinant, dependent in violations:
-
                 st.write(f"{determinant} → {dependent}")
 
             st.info(
@@ -829,7 +836,6 @@ if attributes and functional_dependencies and candidate_keys:
             st.subheader("BCNF Violations")
 
             for determinant, dependent in bcnf_violations:
-
                 st.write(f"{determinant} → {dependent}")
 
             st.info(
@@ -891,7 +897,6 @@ if attributes and functional_dependencies and candidate_keys:
         if local_keys:
 
             for key in local_keys:
-
                 st.success(", ".join(key))
 
         else:
@@ -933,7 +938,6 @@ if decomposed_relations:
     for label, sql in sql_statements:
 
         st.write(f"### {label}")
-
         st.code(sql, language="sql")
 
 else:
