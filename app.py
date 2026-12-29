@@ -211,6 +211,76 @@ def find_bcnf_violations(
 
 
 
+# --------------------------------------------------
+# FUNCTION 6: Generate 3NF Decomposition
+# --------------------------------------------------
+
+def generate_3nf_decomposition(
+    attributes,
+    candidate_keys,
+    functional_dependencies
+):
+
+    relations = {}
+
+    # Group functional dependencies by determinant
+    for determinant, dependent in functional_dependencies:
+
+        determinant_attributes = {
+            attr.strip()
+            for attr in determinant.split(",")
+        }
+
+        # Ignore trivial dependencies
+        if dependent in determinant_attributes:
+            continue
+
+        # Use the determinant as the grouping key
+        determinant_key = frozenset(determinant_attributes)
+
+        if determinant_key not in relations:
+            relations[determinant_key] = set(
+                determinant_attributes
+            )
+
+        # Add the dependent attribute
+        relations[determinant_key].add(dependent)
+
+    # Convert relation dictionary into a list
+    decomposed_relations = list(relations.values())
+
+    # Remove duplicate or redundant subset relations
+    final_relations = []
+
+    for relation in decomposed_relations:
+
+        is_subset = any(
+            relation < other_relation
+            for other_relation in decomposed_relations
+        )
+
+        if not is_subset and relation not in final_relations:
+            final_relations.append(relation)
+
+    # Make sure at least one relation contains a candidate key
+    for key in candidate_keys:
+
+        key_set = set(key)
+
+        key_is_present = any(
+            key_set.issubset(relation)
+            for relation in final_relations
+        )
+
+        if not key_is_present:
+            final_relations.append(key_set)
+
+    return final_relations
+
+
+
+
+
 
 # --------------------------------------------------
 # STREAMLIT APPLICATION
@@ -657,6 +727,77 @@ else:
         "Enter attributes and functional dependencies "
         "to perform BCNF analysis."
     )
+
+
+
+
+
+
+# --------------------------------------------------
+# 9. AUTOMATIC DATABASE DECOMPOSITION
+# --------------------------------------------------
+
+st.header("9. Automatic Database Decomposition")
+
+if attributes and functional_dependencies:
+
+    candidate_keys = find_candidate_keys(
+        attributes,
+        functional_dependencies
+    )
+
+    if candidate_keys:
+
+        # Generate decomposed relations
+        decomposed_relations = generate_3nf_decomposition(
+            attributes,
+            candidate_keys,
+            functional_dependencies
+        )
+
+        st.subheader("Proposed Normalized Tables")
+
+        for index, relation in enumerate(
+            decomposed_relations,
+            start=1
+        ):
+
+            st.write(f"### Table {index}")
+
+            st.write(
+                "Attributes:",
+                ", ".join(sorted(relation))
+            )
+
+            # Show candidate key attributes in this table
+            for key in candidate_keys:
+
+                if set(key).issubset(relation):
+
+                    st.success(
+                        "Contains candidate key: "
+                        + ", ".join(key)
+                    )
+
+        st.info(
+            "These tables are generated using a basic "
+            "3NF synthesis approach based on the supplied "
+            "functional dependencies."
+        )
+
+    else:
+
+        st.warning(
+            "Cannot decompose the relation because no candidate key was found."
+        )
+
+else:
+
+    st.info(
+        "Enter attributes and functional dependencies "
+        "to generate decomposed tables."
+    )
+
 
 
 
