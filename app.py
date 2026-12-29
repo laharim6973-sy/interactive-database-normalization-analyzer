@@ -3,6 +3,37 @@ import streamlit as st
 
 from itertools import combinations
 
+
+# Function to calculate attribute closure
+def calculate_closure(attribute_set, functional_dependencies):
+
+    # Start with the given attributes
+    closure = set(attribute_set)
+
+    # Keep checking dependencies until no new attribute is added
+    changed = True
+
+    while changed:
+        changed = False
+
+        for determinant, dependent in functional_dependencies:
+
+            # Handle determinants containing multiple attributes
+            determinant_attributes = {
+                attr.strip()
+                for attr in determinant.split(",")
+            }
+
+            # Check whether all determinant attributes are in closure
+            if determinant_attributes.issubset(closure):
+
+                if dependent not in closure:
+                    closure.add(dependent)
+                    changed = True
+
+    return closure
+
+
 # Page title
 st.title("Interactive Database Normalization Analyzer")
 
